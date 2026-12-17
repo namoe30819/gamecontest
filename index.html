@@ -1,0 +1,432 @@
+게임 시작 버튼이 작동하지 않는 문제를 수정하고 상점 기능도 추가해 줄게!
+
+이번 버전에는 다음 기능을 넣을게.
+
+* 게임 시작 버튼 정상 작동
+* 3D 교실과 캐릭터 이동
+* 부정행위자 6명 잡기
+* 한 명당 100코인 획득
+* 상점에서 캐릭터 스킨 구매
+* 구매한 스킨 장착
+* 모든 부정행위자를 잡으면 YOU WIN! 🎉 표시
+* 게임 다시 시작하기
+
+아래 코드를 기존 코드 대신 전부 바꿔서 사용해 줘. 이번에는 캐릭터를 원통과 구 모양으로 만들어 호환성 문제도 줄였어.
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 부정행위자 잡기</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#18263a;color:white;
+ font-family:Arial;text-align:center;
+}
+h2{color:#ffe477;margin:10px}
+button{
+ border:0;border-radius:12px;padding:13px 18px;
+ font-size:17px;font-weight:bold;cursor:pointer;
+}
+#hud{
+ display:flex;justify-content:space-around;
+ padding:10px;background:#263c55;
+}
+#game{
+ height:65vh;min-height:350px;position:relative;
+}
+canvas{display:block;width:100%;height:100%}
+.screen{
+ position:absolute;inset:0;z-index:5;
+ background:#101d30ed;
+ display:flex;flex-direction:column;
+ justify-content:center;align-items:center;
+ padding:15px;
+}
+#overlay,#shop{display:none}
+#overlay h1{font-size:48px;color:#ffe34e}
+.green{background:#50d99a}
+.yellow{background:#ffdf55}
+.red{background:#ff5555;color:white}
+#controls{
+ position:absolute;bottom:10px;left:0;
+ width:100%;display:flex;
+ justify-content:space-between;align-items:end;
+ padding:10px;pointer-events:none;
+}
+#joy{
+ width:105px;height:105px;border-radius:50%;
+ background:#ffffff55;position:relative;
+ touch-action:none;pointer-events:auto;
+}
+#stick{
+ width:40px;height:40px;border-radius:50%;
+ background:white;position:absolute;left:32px;top:32px;
+}
+#controls button{pointer-events:auto}
+#msg{color:#ffe477;min-height:22px}
+.shopitem{
+ background:#344c66;border-radius:12px;
+ padding:10px;margin:5px;width:90%;
+ max-width:320px;
+}
+</style>
+</head>
+<body>
+<h2>🚨 부정행위자 잡기 🚨</h2>
+<div id="hud">
+ <span>점수 <b id="score">0</b></span>
+ <span>시간 <b id="time">120</b></span>
+ <span>남은 인원 <b id="left">6</b></span>
+ <span>🪙 <b id="coins">0</b></span>
+</div>
+<div id="game">
+ <div id="menu" class="screen">
+  <h1>👮 부정행위자 잡기</h1>
+  <p>3D 교실에서 부정행위자 6명을 잡아라!</p>
+  <button class="green" onclick="startGame()">게임 시작 ▶</button>
+  <button class="yellow" onclick="openShop()">🛒 상점</button>
+ </div>
+ <div id="shop" class="screen">
+  <h1>🛒 캐릭터 상점</h1>
+  <p>보유 코인: 🪙 <b id="shopCoins">0</b></p>
+  <div class="shopitem">
+   <h3>🔵 기본 경찰</h3>
+   <p>무료</p>
+   <button class="green" onclick="selectSkin(0)">장착</button>
+  </div>
+  <div class="shopitem">
+   <h3>🔴 레드 경찰</h3>
+   <p>100 코인</p>
+   <button class="yellow" onclick="buySkin(1)">구매 / 장착</button>
+  </div>
+  <div class="shopitem">
+   <h3>🟢 그린 경찰</h3>
+   <p>200 코인</p>
+   <button class="yellow" onclick="buySkin(2)">구매 / 장착</button>
+  </div>
+  <div class="shopitem">
+   <h3>🟣 퍼플 경찰</h3>
+   <p>300 코인</p>
+   <button class="yellow" onclick="buySkin(3)">구매 / 장착</button>
+  </div>
+  <button class="red" onclick="closeShop()">돌아가기</button>
+ </div>
+ <div id="overlay" class="screen">
+  <h1 id="result">YOU WIN! 🎉</h1>
+  <p id="resultText">모두 잡았습니다!</p>
+  <p>점수: <b id="finalScore">0</b></p>
+  <button class="green" onclick="startGame()">다시 시작 ↻</button>
+  <button class="yellow" onclick="openShop()">🛒 상점</button>
+  <button class="red" onclick="goMenu()">메인 메뉴</button>
+ </div>
+ <div id="controls">
+  <div id="joy"><div id="stick"></div></div>
+  <div>
+   <button class="yellow" onclick="scan()">🔍 탐지</button>
+   <button class="red" onclick="catchEnemy()">잡기!</button>
+  </div>
+ </div>
+</div>
+<p id="msg">부정행위자를 찾아보세요!</p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+if(typeof THREE==="undefined"){
+ $("menu").innerHTML=
+ "<h2>게임 엔진을 불러오지 못했습니다.</h2><p>인터넷 연결을 확인하고 새로고침 해주세요.</p>";
+ throw new Error("Three.js loading failed");
+}
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bc8e8);
+const camera=new THREE.PerspectiveCamera(65,1,.1,100);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+$("game").appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x777777,2));
+const light=new THREE.DirectionalLight(0xffffff,2);
+light.position.set(5,10,5);
+scene.add(light);
+function resize(){
+ const w=$("game").clientWidth;
+ const h=$("game").clientHeight;
+ camera.aspect=w/h;
+ camera.updateProjectionMatrix();
+ renderer.setSize(w,h);
+}
+window.addEventListener("resize",resize);
+resize();
+function box(x,y,z,w,h,d,color){
+ const obj=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),
+  new THREE.MeshStandardMaterial({color})
+ );
+ obj.position.set(x,y,z);
+ scene.add(obj);
+ return obj;
+}
+// 교실
+const floor=new THREE.Mesh(
+ new THREE.PlaneGeometry(24,24),
+ new THREE.MeshStandardMaterial({color:0xd9c49e})
+);
+floor.rotation.x=-Math.PI/2;
+scene.add(floor);
+box(0,2,-12,24,4,.3,0xf1e5d1);
+box(-12,2,0,.3,4,24,0xf1e5d1);
+box(12,2,0,.3,4,24,0xf1e5d1);
+box(0,2,12,24,4,.3,0xf1e5d1);
+box(0,3,-11.75,7,1.4,.15,0x175b42);
+// 책상
+for(let z=-7;z<=5;z+=4){
+ for(let x=-8;x<=8;x+=4){
+  box(x,.8,z,2,.18,1.3,0x9a623a);
+  box(x,.4,z,1.8,.7,1.1,0xb77b49);
+ }
+}
+// 캐릭터 (CapsuleGeometry 없이 제작)
+function character(color){
+ const group=new THREE.Group();
+ const body=new THREE.Mesh(
+  new THREE.CylinderGeometry(.3,.4,.9,16),
+  new THREE.MeshStandardMaterial({color})
+ );
+ body.position.y=.8;
+ group.add(body);
+ const head=new THREE.Mesh(
+  new THREE.SphereGeometry(.28,16,16),
+  new THREE.MeshStandardMaterial({color:0xffd1a4})
+ );
+ head.position.y=1.48;
+ group.add(head);
+ return group;
+}
+let skinColors=[0x2675e8,0xe94c4c,0x22aa66,0x9944cc];
+let owned=[true,false,false,false];
+let selectedSkin=0;
+let coins=0;
+let player=character(skinColors[0]);
+scene.add(player);
+let enemies=[];
+let score=0,time=120;
+let running=false;
+let joyX=0,joyY=0;
+let keys={};
+let scanTime=0;
+let timer=null;
+function updateUI(){
+ $("score").textContent=score;
+ $("time").textContent=time;
+ $("left").textContent=enemies.filter(e=>!e.userData.caught).length;
+ $("coins").textContent=coins;
+ $("shopCoins").textContent=coins;
+}
+// 상점
+function openShop(){
+ $("menu").style.display="none";
+ $("overlay").style.display="none";
+ $("shop").style.display="flex";
+ $("shopCoins").textContent=coins;
+}
+function closeShop(){
+ $("shop").style.display="none";
+ if(running){
+  // 게임 진행 중 상점을 열었으면 게임으로 복귀
+ }else if(time===0 || enemies.every(e=>e.userData.caught)){
+  $("overlay").style.display="flex";
+ }else{
+  $("menu").style.display="flex";
+ }
+}
+function selectSkin(i){
+ if(!owned[i]){
+  $("msg").textContent="먼저 캐릭터를 구매하세요!";
+  return;
+ }
+ selectedSkin=i;
+ player.children[0].material.color.setHex(skinColors[i]);
+ $("msg").textContent="캐릭터를 장착했습니다!";
+}
+function buySkin(i){
+ const prices=[0,100,200,300];
+ if(owned[i]){
+  selectSkin(i);
+  return;
+ }
+ if(coins<prices[i]){
+  $("msg").textContent="코인이 부족합니다!";
+  return;
+ }
+ coins-=prices[i];
+ owned[i]=true;
+ updateUI();
+ selectSkin(i);
+}
+// 게임 시작
+function startGame(){
+ if(timer)clearInterval(timer);
+ enemies.forEach(e=>scene.remove(e));
+ enemies=[];
+ $("menu").style.display="none";
+ $("shop").style.display="none";
+ $("overlay").style.display="none";
+ $("controls").style.display="flex";
+ player.children[0].material.color.setHex(skinColors[selectedSkin]);
+ player.position.set(0,0,9);
+ score=0;
+ time=120;
+ scanTime=0;
+ running=true;
+ for(let i=0;i<6;i++){
+  const e=character(0xe94c4c);
+  e.position.set(
+   -8+(i%3)*8,
+   0,
+   -7+Math.floor(i/3)*8
+  );
+  e.userData.caught=false;
+  scene.add(e);
+  enemies.push(e);
+ }
+ $("msg").textContent="부정행위자를 찾아보세요!";
+ updateUI();
+ timer=setInterval(()=>{
+  if(!running)return;
+  time--;
+  updateUI();
+  if(time<=0)endGame(false);
+ },1000);
+}
+function endGame(win){
+ if(!running)return;
+ running=false;
+ clearInterval(timer);
+ $("overlay").style.display="flex";
+ $("result").textContent=win?"YOU WIN! 🎉":"TIME OVER!";
+ $("resultText").textContent=win?
+ "축하합니다! 모든 부정행위자를 잡았습니다!":
+ "시간이 끝났습니다. 다시 도전하세요!";
+ $("finalScore").textContent=score;
+}
+function catchEnemy(){
+ if(!running)return;
+ let target=null;
+ let nearest=2.5;
+ enemies.forEach(e=>{
+  if(e.userData.caught)return;
+  const d=player.position.distanceTo(e.position);
+  if(d<nearest){
+   nearest=d;
+   target=e;
+  }
+ });
+ if(target){
+  target.userData.caught=true;
+  scene.remove(target);
+  score+=100;
+  coins+=100;
+  updateUI();
+  $("msg").textContent="성공! 100점과 100코인 획득!";
+  if(enemies.every(e=>e.userData.caught)){
+   endGame(true);
+  }
+ }else{
+  $("msg").textContent="더 가까이 다가가세요!";
+ }
+}
+function scan(){
+ if(!running)return;
+ scanTime=5;
+ $("msg").textContent="🔍 탐지 아이템 사용!";
+}
+// 키보드
+document.addEventListener("keydown",e=>keys[e.key]=true);
+document.addEventListener("keyup",e=>keys[e.key]=false);
+// 조이스틱
+const joy=$("joy");
+const stick=$("stick");
+function moveJoy(e){
+ const r=joy.getBoundingClientRect();
+ let x=e.clientX-(r.left+r.width/2);
+ let y=e.clientY-(r.top+r.height/2);
+ const d=Math.hypot(x,y);
+ if(d>35){x=x/d*35;y=y/d*35;}
+ joyX=x/35;
+ joyY=y/35;
+ stick.style.left=(32+x)+"px";
+ stick.style.top=(32+y)+"px";
+}
+function resetJoy(){
+ joyX=0;
+ joyY=0;
+ stick.style.left="32px";
+ stick.style.top="32px";
+}
+joy.addEventListener("pointerdown",e=>{
+ joy.setPointerCapture(e.pointerId);
+ moveJoy(e);
+});
+joy.addEventListener("pointermove",e=>{
+ if(e.buttons)moveJoy(e);
+});
+joy.addEventListener("pointerup",resetJoy);
+joy.addEventListener("pointercancel",resetJoy);
+function goMenu(){
+ running=false;
+ clearInterval(timer);
+ $("overlay").style.display="none";
+ $("shop").style.display="none";
+ $("menu").style.display="flex";
+}
+// 3D 화면
+let last=performance.now();
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min((now-last)/1000,.05);
+ last=now;
+ if(running){
+  let x=joyX,z=joyY;
+  if(keys.ArrowLeft||keys.a)x-=1;
+  if(keys.ArrowRight||keys.d)x+=1;
+  if(keys.ArrowUp||keys.w)z-=1;
+  if(keys.ArrowDown||keys.s)z+=1;
+  let len=Math.hypot(x,z);
+  if(len>1){x/=len;z/=len;}
+  player.position.x+=x*5*dt;
+  player.position.z+=z*5*dt;
+  player.position.x=Math.max(-10,Math.min(10,player.position.x));
+  player.position.z=Math.max(-10,Math.min(10,player.position.z));
+  if(len>.1)player.rotation.y=Math.atan2(x,z);
+  camera.position.set(
+   player.position.x,6,player.position.z+8
+  );
+  camera.lookAt(
+   player.position.x,0,player.position.z-1
+  );
+  scanTime=Math.max(0,scanTime-dt);
+  enemies.forEach(e=>{
+   if(!e.userData.caught){
+    e.children[0].material.color.setHex(
+     scanTime>0?0xffff00:0xe94c4c
+    );
+   }
+  });
+ }
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
+
+새로운 상점 시스템
+
+* 부정행위자를 잡을 때마다 100코인 획득
+* 빨간 경찰: 100코인
+* 초록 경찰: 200코인
+* 보라 경찰: 300코인
+* 구매한 캐릭터는 장착 가능
+
+참고로 코인은 현재 페이지를 새로고침하면 초기화되는 방식이야. Three.js를 불러오기 위해 인터넷 연결도 필요해.
